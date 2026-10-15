@@ -1,0 +1,17 @@
+# Downloaded dependencies - recreate any time with `npm install`
+node_modules/
+
+# Logs
+npm-debug.log*
+*.log
+
+# OS / editor clutter
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# Local scratch files
+*.tmp
+*.bak

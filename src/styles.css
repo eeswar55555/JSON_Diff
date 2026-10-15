@@ -1,0 +1,272 @@
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 13px;
+  color: #1b1f24;
+  background: #f6f8fa;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+#toolbar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 12px;
+  background: #ffffff;
+  border-bottom: 1px solid #d0d7de;
+}
+
+.jd-toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.jd-toggle-group {
+  gap: 12px;
+  font-size: 12.5px;
+  color: #3a4249;
+}
+
+.jd-toggle-group label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+button {
+  font: inherit;
+  padding: 5px 11px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  background: #f6f8fa;
+  color: #1b1f24;
+  cursor: pointer;
+}
+button:hover {
+  background: #eef1f4;
+}
+button:active {
+  background: #e3e7ea;
+}
+button.jd-primary {
+  background: #1f6feb;
+  border-color: #1f6feb;
+  color: #ffffff;
+  font-weight: 600;
+}
+button.jd-primary:hover {
+  background: #1a5fd0;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+button:disabled:hover {
+  background: #f6f8fa;
+}
+
+.jd-counter {
+  min-width: 170px;
+  font-weight: 600;
+  color: #57606a;
+}
+body.jd-stale .jd-counter {
+  color: #9a6700;
+}
+
+#panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.jd-pane {
+  flex: 1 1 50%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid #d0d7de;
+}
+.jd-pane:last-child {
+  border-right: none;
+}
+
+/* The central overview column: fixed, generous width (not the old 10px
+   sliver squeezed against one editor's edge) so it reads as its own visible
+   scroll control, not an easy-to-miss accent line. */
+.jd-pane.jd-center-pane {
+  flex: 0 0 30px;
+}
+
+.jd-pane-label {
+  padding: 4px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #57606a;
+  background: #eef1f4;
+  border-bottom: 1px solid #d0d7de;
+}
+.jd-center-pane .jd-pane-label {
+  padding: 4px 0;
+  text-align: center;
+  overflow: hidden;
+}
+
+.jd-pane-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.jd-pane-body.jd-dragover {
+  outline: 2px dashed #1f6feb;
+  outline-offset: -2px;
+}
+
+.jd-editor {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.jd-editor .cm-editor {
+  height: 100%;
+}
+.jd-editor .cm-scroller {
+  overflow: auto;
+  /* Scrolling itself stays fully functional (wheel, keyboard, programmatic)
+     -- only the visual scrollbar chrome is hidden, since the central
+     overview column is the intended way to see/control scroll position. */
+  scrollbar-width: none; /* Firefox */
+}
+.jd-editor .cm-scroller::-webkit-scrollbar {
+  display: none; /* Chromium/Edge */
+}
+
+.jd-strip {
+  position: relative;
+  flex: 1;
+  width: 100%;
+  background: linear-gradient(180deg, #f0f2f5, #e9edf1);
+  box-shadow: inset 1px 0 2px rgba(27, 31, 36, 0.05), inset -1px 0 2px rgba(27, 31, 36, 0.05);
+  overflow: visible;
+  cursor: grab;
+  transition: background 0.15s ease;
+}
+.jd-strip:hover {
+  background: linear-gradient(180deg, #eaf1fc, #e3ecfa);
+}
+.jd-strip:active {
+  cursor: grabbing;
+}
+/* Viewport rectangle, diff ticks, active marker, and arrows are all drawn on
+   a canvas injected into this container by overview-strip.js -- see there. */
+
+.jd-strip-tooltip {
+  position: absolute;
+  right: calc(100% + 8px);
+  transform: translateY(-50%);
+  background: #1b1f24;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 6px rgba(27, 31, 36, 0.25);
+  z-index: 10;
+}
+.jd-strip-tooltip::after {
+  content: '';
+  position: absolute;
+  left: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  border: 4px solid transparent;
+  border-left-color: #1b1f24;
+}
+
+.jd-settings-panel {
+  position: fixed;
+  /* top is set inline in JS, right below the toolbar's actual (possibly
+     wrapped, multi-line) rendered height -- see main.js */
+  right: 16px;
+  width: 340px;
+  max-height: 70vh;
+  overflow: auto;
+  background: #ffffff;
+  border: 1px solid #d0d7de;
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(27, 31, 36, 0.18);
+  z-index: 20;
+  padding: 10px 12px;
+}
+
+.jd-settings-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: #57606a;
+  margin-bottom: 10px;
+}
+
+.jd-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.jd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px 3px 10px;
+  border-radius: 999px;
+  background: #ddf4ff;
+  border: 1px solid #a5d6ff;
+  font-size: 12px;
+}
+
+.jd-chip-remove {
+  border: none;
+  background: transparent;
+  padding: 0 4px;
+  font-size: 14px;
+  line-height: 1;
+  color: #57606a;
+  cursor: pointer;
+}
+.jd-chip-remove:hover {
+  color: #cf222e;
+}
+
+.jd-chip-form {
+  display: flex;
+  gap: 6px;
+}
+.jd-chip-form input {
+  flex: 1;
+  font: inherit;
+  padding: 5px 8px;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}

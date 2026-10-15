@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>JSON Diff</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="toolbar">
+    <div class="jd-toolbar-group">
+      <button id="btn-open-left" title="Open a JSON file into the left pane">Open Left</button>
+      <button id="btn-open-right" title="Open a JSON file into the right pane">Open Right</button>
+    </div>
+    <div class="jd-toolbar-group">
+      <button id="btn-compare" class="jd-primary" title="Recompute the diff">Compare</button>
+      <span id="counter" class="jd-counter"></span>
+    </div>
+    <div class="jd-toolbar-group">
+      <button id="btn-prev" title="Previous difference (Alt+Up, Alt+Scroll Up)">&uarr; Prev</button>
+      <button id="btn-next" title="Next difference (Alt+Down, Alt+Scroll Down)">Next &darr;</button>
+    </div>
+    <div class="jd-toolbar-group">
+      <button id="btn-copy-right" title="Merge the active diff from left into right (Alt+&rarr;)">Copy to Right &rarr;</button>
+      <button id="btn-copy-left" title="Merge the active diff from right into left (Alt+&larr;)">&larr; Copy to Left</button>
+    </div>
+    <div class="jd-toolbar-group jd-toggle-group">
+      <label><input type="checkbox" id="chk-ignore-order" /> Ignore array order</label>
+      <label><input type="checkbox" id="chk-sync-scroll" /> Sync scroll</label>
+      <label><input type="checkbox" id="chk-show-moved" /> Show moved</label>
+    </div>
+    <div class="jd-toolbar-group">
+      <button id="btn-settings" title="Fields to ignore everywhere in the JSON">Ignored Fields&hellip;</button>
+    </div>
+  </div>
+
+  <div id="panes">
+    <div class="jd-pane">
+      <div class="jd-pane-label">Left</div>
+      <div class="jd-pane-body">
+        <div id="editor-left" class="jd-editor"></div>
+      </div>
+    </div>
+    <div class="jd-pane jd-center-pane">
+      <div class="jd-pane-label" title="Overview — click or drag to scroll, double-click a marker to focus that diff">&#8942;</div>
+      <div class="jd-pane-body">
+        <div id="strip-center" class="jd-strip"></div>
+      </div>
+    </div>
+    <div class="jd-pane">
+      <div class="jd-pane-label">Right</div>
+      <div class="jd-pane-body">
+        <div id="editor-right" class="jd-editor"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="settings-panel" class="jd-settings-panel" hidden>
+    <div class="jd-settings-header">
+      <span>Ignored field names (matched anywhere in the JSON — root, nested, in any array)</span>
+      <button id="btn-settings-close" type="button">Close</button>
+    </div>
+    <div id="ignore-list-container"></div>
+  </div>
+
+  <input type="file" id="file-input-left" accept="application/json,.json" hidden />
+  <input type="file" id="file-input-right" accept="application/json,.json" hidden />
+
+  <script src="bundle.js"></script>
+</body>
+</html>
