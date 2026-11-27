@@ -18,13 +18,18 @@
 // diff-engine.js -- which makes the equality guarantee exact rather than
 // merely probabilistic, at the cost of one extra check only on actual matches.
 
-function fnv1a(str, seed) {
-  let h = seed;
+// Both FNV-1a variants (different offset bases) in one pass over the string:
+// the canonical strings are the bulk of the hashing cost on large files, so
+// reading each one once instead of twice roughly halves it.
+function fingerprint(str) {
+  let a = 0x811c9dc5;
+  let b = 0x9e3779b1;
   for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
+    const c = str.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x01000193);
   }
-  return h >>> 0;
+  return (a >>> 0).toString(36) + ':' + (b >>> 0).toString(36);
 }
 
 function normalizeNumberForHash(node) {
@@ -43,7 +48,9 @@ function canonicalize(node, ignoreSet) {
     case 'object': {
       const parts = node.entries
         .filter((e) => !ignoreSet.has(e.key))
-        .map((e) => e.key + '=' + hashNode(e.value, ignoreSet))
+        // Keys are JSON-quoted so a key containing "=" or "," can never
+        // make two different objects canonicalize to the same string.
+        .map((e) => JSON.stringify(e.key) + '=' + hashNode(e.value, ignoreSet))
         .sort();
       return 'o{' + parts.join(',') + '}';
     }
@@ -65,12 +72,24 @@ function canonicalize(node, ignoreSet) {
 }
 
 const hashCache = new WeakMap();
+const SHORT_LEAF = 24;
 
 export function hashNode(node, ignoreSet) {
+  // Short scalars are their own fingerprint: their canonical form ('n5',
+  // 's"abc"', 'bT', 'z') is already short and exact, so hashing and caching
+  // it would only cost time and memory (scalars are most of a JSON tree).
+  // A canonical scalar never contains ':' unless it is a string, and a
+  // string canonical starts with 's"', while a real hash is base36 digits
+  // around one ':', so the two forms can never be mistaken for each other.
+  if (node.type !== 'object' && node.type !== 'array') {
+    const canon = canonicalize(node, ignoreSet);
+    if (canon.length <= SHORT_LEAF) return canon;
+    return fingerprint(canon);
+  }
   const cached = hashCache.get(node);
   if (cached && cached.ignoreSet === ignoreSet) return cached.hash;
   const canon = canonicalize(node, ignoreSet);
-  const hash = fnv1a(canon, 0x811c9dc5).toString(36) + ':' + fnv1a(canon, 0x9e3779b1).toString(36);
+  const hash = fingerprint(canon);
   hashCache.set(node, { ignoreSet, hash });
   return hash;
 }

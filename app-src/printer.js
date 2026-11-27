@@ -23,7 +23,7 @@ export function printSolo(node, depth = 0) {
         const last = idx === node.entries.length - 1;
         childLines[0] = indentStr(depth + 1) + JSON.stringify(entry.key) + ': ' + childLines[0];
         if (!last) childLines[childLines.length - 1] += ',';
-        lines.push(...childLines);
+        for (const l of childLines) lines.push(l);
       });
       lines.push(indentStr(depth) + '}');
       return lines;
@@ -36,7 +36,7 @@ export function printSolo(node, depth = 0) {
         const last = idx === node.items.length - 1;
         childLines[0] = indentStr(depth + 1) + childLines[0];
         if (!last) childLines[childLines.length - 1] += ',';
-        lines.push(...childLines);
+        for (const l of childLines) lines.push(l);
       });
       lines.push(indentStr(depth) + ']');
       return lines;

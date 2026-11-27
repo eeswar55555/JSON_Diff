@@ -19,10 +19,11 @@ differences that actually matter.
 |---|---|
 | **Ignores list order** | `[1, 2, 3]` and `[3, 1, 2]` count as the same. This works at any depth. You can turn it off if order matters. |
 | **Ignored fields** | Give it a list of field names (for example `height`, `width`, `x`, `y`). They are skipped everywhere in the file. |
-| **Highlighted differences** | Green is only on the right. Red is only on the left. Amber is a changed value. Orange is a changed type (for example text vs number). |
-| **Jump between differences** | Use the **Prev** and **Next** buttons, the keyboard, or Alt + mouse wheel. |
+| **Highlighted differences** | Green is only on the right. Red is only on the left. Amber is a changed value, and the value itself is marked. Violet is a changed type (for example text vs number). The side that is missing content shows hatched filler rows. |
+| **Jump between differences** | Use the arrow buttons, the keyboard, or Alt + mouse wheel. The status bar shows the JSON path of the selected difference (click it to copy). |
 | **Copy a difference across** | Copy one difference from left to right (or right to left) to merge the two files. |
-| **Overview strip** | A small map between the panes shows where every difference is. Click it to jump there. |
+| **Overview ruler** | The column between the panes is a map of every difference and the scrollbar for both panes. Drag it, click it, or scroll over it. |
+| **Light and dark theme** | Follows Windows by default. The button at the top right switches between system, light and dark. |
 | **Works offline** | Nothing is uploaded and there is no server. Your JSON stays on your computer. |
 
 ---
@@ -41,8 +42,14 @@ app.
 ## How to run it
 
 1. Get the project folder onto your computer (see [Getting the code](#getting-the-code) below).
-2. Open the folder and **double-click `JSON Diff.cmd`**.
+2. Open the folder and **double-click `JSON Diff.exe`** (or `JSON Diff.cmd`, which does the same).
 3. A window titled "JSON Diff" opens. You're ready to go.
+
+It is an ordinary window: close it with the **X** and the app is gone. Nothing keeps running in
+the background and there is no tray icon.
+
+> If `JSON Diff.exe` is missing, run `powershell -ExecutionPolicy Bypass -File scriptsuild-launcher.ps1`
+> once. It builds it with the compiler that comes with Windows.
 
 > **Tip:** Windows may show a "Windows protected your PC" warning the first time you run a
 > `.cmd` file you downloaded. Click **More info**, then **Run anyway**. The script only opens
@@ -54,20 +61,36 @@ app.
 
 1. **Load your JSON.** For each side, do one of these:
    - paste JSON into the pane,
-   - click **Open Left** / **Open Right** and choose a `.json` file, or
+   - click **Open** in the pane's header (or press **Ctrl + O**) and choose a `.json` file, or
    - drag a `.json` file onto a pane.
-2. Click **Compare**.
+2. Click **Compare** (or press **F5** or **Ctrl + Enter**). Opening a file compares straight
+   away when the other pane already has content.
 3. **Read the colours:**
    - 🟩 **Green**: exists only on the right
    - 🟥 **Red**: exists only on the left
    - 🟨 **Amber**: same place, different value
-   - 🟧 **Orange**: same place, different type
-   - 🟦 **Faint blue**: an array item that only moved position (not counted as a difference)
-4. **Move between differences** with the **↑ Prev** and **Next ↓** buttons. You can also use
-   **Alt + ↑ / Alt + ↓**, or hold **Alt** and scroll the mouse wheel over either pane.
+   - 🟪 **Violet**: same place, different type
+   - 🟦 **Thin blue bar**: an array item that changed position relative to the others (not
+     counted as a difference). Items that only shifted because something was inserted before
+     them are not marked.
+4. **Move between differences** with the up and down arrow buttons. You can also use
+   **Alt + ↑ / Alt + ↓**, hold **Alt** and scroll the mouse wheel over either pane, or
+   double-click a mark on the overview ruler.
 5. **Merge (optional).** With a difference selected, click **Copy to Right →** or
    **← Copy to Left** (or press **Alt + →** / **Alt + ←**) to make that one spot match the other
    side.
+
+### Pane header buttons
+
+| Button | What it does |
+|---|---|
+| **Open** | Loads a file into that pane. The file name is shown in the header. |
+| **{ }** | Pretty-prints that pane (keeps key order and exact numbers). |
+| **×** | Clears that pane. |
+| **⇄** (between the panes) | Swaps left and right. |
+
+Folding a block (the small arrows next to the line numbers) folds the same rows in both panes,
+so the two sides stay aligned.
 
 ### Toolbar options
 
@@ -76,7 +99,10 @@ app.
 | **Ignore array order** | On by default. Untick it for a strict, position-by-position comparison. |
 | **Sync scroll** | Scrolls both panes together. |
 | **Show moved** | Marks items that only changed position, in faint blue. |
-| **Ignored Fields…** | Opens a panel where you add or remove the field names to skip everywhere. It starts with `height`, `width`, `x`, `y`. |
+| **Ignored fields** | Opens a panel where you add or remove the field names to skip everywhere. It starts with `height`, `width`, `x`, `y`. You can add several at once, separated by commas. |
+
+Changing an option or the ignored fields re-runs the comparison right away, unless you have
+edited a pane since the last comparison.
 
 ### Good to know
 
@@ -85,23 +111,28 @@ app.
   Click **Compare** again to refresh it.
 - **Your settings are remembered.** Ignored fields and the checkboxes are saved in the app
   window's local storage on your computer.
-- **Invalid JSON** is not compared. The counter next to the Compare button shows which pane
-  (Left or Right) has the problem and what the error is. Fix it and click **Compare** again.
+- **Invalid JSON** is not compared. The pane's header shows the error, and the cursor jumps to
+  it. Click the error to jump there again. Fix it and click **Compare** again.
+- **F5 never reloads the window.** It runs Compare, so you can't lose both panes by accident.
 
 ---
 
-## Optional: system tray icon
+## Open files straight from Explorer
 
-If you want JSON Diff always one click away, you can run it from the Windows system tray
-(the area near the clock).
+Double-click **`Install JSON Diff.cmd`** once. It needs no admin rights and adds:
 
-| File | What it does |
+| Where | What it does |
 |---|---|
-| `Start-JsonDiff-Tray.vbs` | Double-click it to put a "JSON Diff" icon in the tray. Left-click opens the app. Right-click gives **Open** and **Quit**. |
-| `setup-tray-startup.ps1` | Makes the tray icon start automatically when you log in. Run `powershell -ExecutionPolicy Bypass -File .\setup-tray-startup.ps1`. Add `-Remove` at the end to undo it. |
+| **Start Menu** | Type "JSON Diff" to open the app. You can pin it to the taskbar from there. |
+| **Right-click a `.json` file > Open with JSON Diff** | Opens that file in the left pane. |
+| **Select two files > right-click > Send to > JSON Diff** | Opens both and compares them straight away. (On Windows 11, choose *Show more options* first.) |
+| **Open with > Choose another app** | Lists JSON Diff with its icon. Pick it and tick *Always* if you want a double-click on `.json` to open it here. |
 
-To use your own tray icon, save a PNG as `src/source.png`. Without one, Windows uses a
-generic icon.
+To undo all of this, double-click `Uninstall JSON Diff.cmd`. You can also run the exe from a
+command line: `"JSON Diff.exe" left.json right.json`.
+
+The icon is generated by `scripts/make-icon.ps1` into `assets/app.ico`. To use your own, replace that
+file and run `scriptsuild-launcher.ps1` again.
 
 ---
 
@@ -141,14 +172,27 @@ npm run watch        # rebuilds automatically each time you save
 
 Then re-open the app (or press **Ctrl + R** in its window) to see your change.
 
+**Tests:**
+
+```
+npm test             # unit tests for the parser, hashing, diff engine and merge (node:test)
+npm run test:ui      # drives the real app in Microsoft Edge at 100/125/150% display scaling
+```
+
+`test:ui` uses `playwright-core` with the Edge that is already installed, so it downloads no
+browser. It checks the things that have broken before: the overview ruler tracking the pointer
+at any display scaling, dropped files, F5, fold sync and console errors.
+
 ### Project layout
 
 ```
-JSON Diff.cmd              Double-click to start the app
-launch-json-diff.ps1       Opens the app in an Edge app window
-Start-JsonDiff-Tray.vbs    Starts the tray icon with no console window
-tray-host.ps1              The system-tray icon itself (Open / Quit)
-setup-tray-startup.ps1     Adds/removes "start at login" for the tray icon
+JSON Diff.exe              The launcher: opens the app (and any files you pass it) in an Edge app window
+JSON Diff.cmd              Same thing as a batch file; falls back to launch-json-diff.ps1 without the exe
+Install JSON Diff.cmd      Adds Start Menu, Send to and right-click entries (Uninstall ... removes them)
+launcher/JsonDiff.cs       Source of the exe (built by scripts/build-launcher.ps1, no SDK needed)
+assets/app.ico             App icon (src/favicon.png is the same image for the window)
+scripts/                   build-launcher, install, make-icon, smoke.mjs (UI test)
+launch-json-diff.ps1       Fallback launcher that opens the app with no files
 package.json               Build scripts and dependency list
 
 app-src/                   Source code you edit
@@ -158,12 +202,16 @@ app-src/                   Source code you edit
   hash.js                    Fingerprints values so matching items can be found in any order
   diff-engine.js             The comparison algorithm
   merge.js                   Copy-left / copy-right logic
+  json-path.js               Formats the JSON path shown in the status bar
   editor-setup.js            Editor panes and keyboard shortcuts
   diff-decorations.js        Colours the differences
   diff-nav.js                Prev / Next / jump-to-difference
-  overview-strip.js          The diff map between the panes
+  overview-strip.js          The overview ruler: diff map and scrollbar between the panes
   ignore-list.js             "Ignored Fields" panel
   settings-store.js          Saves your settings
+
+tests/                     Unit tests (npm test)
+scripts/smoke.mjs          Browser smoke test (npm run test:ui)
 
 src/                       The app that actually runs
   index.html, styles.css
@@ -180,6 +228,11 @@ src/                       The app that actually runs
 4. Items that remain after exact matching are paired on a best-effort basis, by a shared
    `id` or `name` field, or by similarity, so a *changed* item shows as "modified" rather than
    "one removed and one added".
+5. An item is marked "moved" only if its order relative to the other items changed (the items
+   outside the longest run that kept their order), not merely because its index shifted.
+6. With **Ignore array order** off, arrays are compared in order: a shared prefix and suffix
+   are skipped, the changed middle is diffed (LCS), and an item edited in place shows as
+   modified rather than removed plus added.
 
 ### Design notes (read before changing the build)
 

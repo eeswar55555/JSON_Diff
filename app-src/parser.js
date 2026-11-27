@@ -121,13 +121,23 @@ export function parseJSON(text) {
     i++; // consume opening quote
     let out = '';
     while (true) {
+      // Copy the run of plain characters up to the next quote, backslash or
+      // control character in one slice (much faster than char-by-char).
+      const runStart = i;
+      while (i < n) {
+        const code = text.charCodeAt(i);
+        if (code === 34 || code === 92 || code < 32) break;
+        i++;
+      }
+      if (i > runStart) out += text.slice(runStart, i);
       if (i >= n) error('Unterminated string');
       const c = text[i];
       if (c === '"') {
         i++;
         break;
       }
-      if (c === '\\') {
+      if (c !== '\\') error('Unescaped control character in string (use \\n, \\t, ...)');
+      {
         i++;
         const e = text[i];
         switch (e) {
@@ -149,9 +159,6 @@ export function parseJSON(text) {
           default:
             error(`Invalid escape '\\${e}'`);
         }
-        i++;
-      } else {
-        out += c;
         i++;
       }
     }
@@ -182,6 +189,7 @@ export function parseJSON(text) {
     const start = i;
     if (text[i] === '-') i++;
     if (!(text[i] >= '0' && text[i] <= '9')) error('Invalid number');
+    if (text[i] === '0' && text[i + 1] >= '0' && text[i + 1] <= '9') error('Leading zeros are not allowed in numbers');
     while (i < n && text[i] >= '0' && text[i] <= '9') i++;
     if (text[i] === '.') {
       i++;

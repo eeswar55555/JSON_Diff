@@ -1,272 +1,877 @@
+/* JSON Diff -- visual system
+ *
+ * Chrome is quiet and monochrome; colour is reserved for diff semantics
+ * (added / removed / changed / type-changed / moved) plus one accent for the
+ * selected difference. Every colour is a token so dark mode is a token swap.
+ * The overview ruler (overview-strip.js) and the editor theme
+ * (editor-setup.js, diff-decorations.js) read these same tokens.
+ */
+
+:root {
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-code: 'Cascadia Mono', 'Cascadia Code', Consolas, 'Courier New', monospace;
+
+  --bg: #e9ecf0;
+  --surface: #ffffff;
+  --surface-2: #f5f6f8;
+  --surface-3: #eceff3;
+  --ink: #1b1f24;
+  --ink-2: #48515c;
+  --ink-3: #66707c;
+  --line: #d7dbe1;
+  --line-strong: #bfc6cf;
+  --hover: rgba(27, 31, 36, 0.06);
+  --press: rgba(27, 31, 36, 0.1);
+
+  --accent: #1f5fd6;
+  --accent-hover: #1a52bb;
+  --accent-ink: #ffffff;
+  --accent-soft: rgba(31, 95, 214, 0.12);
+  --focus: #1f5fd6;
+
+  --add: #1a7f37;
+  --add-bg: rgba(26, 127, 55, 0.12);
+  --add-bg-strong: rgba(26, 127, 55, 0.24);
+  --del: #c62a33;
+  --del-bg: rgba(198, 42, 51, 0.1);
+  --del-bg-strong: rgba(198, 42, 51, 0.22);
+  --chg: #a86400;
+  --chg-bg: rgba(214, 145, 20, 0.14);
+  --chg-bg-strong: rgba(214, 145, 20, 0.3);
+  --chg-mark: rgba(214, 145, 20, 0.42);
+  --typ: #7a3fd6;
+  --typ-bg: rgba(122, 63, 214, 0.11);
+  --typ-bg-strong: rgba(122, 63, 214, 0.24);
+  --mov: #4f7fd9;
+  --filler: rgba(27, 31, 36, 0.055);
+
+  --ruler-bg: #dfe3e8;
+  --thumb: rgba(27, 31, 36, 0.13);
+  --thumb-hover: rgba(27, 31, 36, 0.2);
+  --thumb-active: rgba(31, 95, 214, 0.26);
+  --thumb-edge: rgba(27, 31, 36, 0.32);
+
+  --syn-key: #1d4c86;
+  --syn-string: #0b6a62;
+  --syn-number: #a04a00;
+  --syn-literal: #7a3fd6;
+  --syn-punct: #66707c;
+
+  --shadow-pop: 0 10px 30px rgba(15, 20, 30, 0.16), 0 1px 3px rgba(15, 20, 30, 0.12);
+  --radius: 6px;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #0e1115;
+  --surface: #15191e;
+  --surface-2: #1a1f25;
+  --surface-3: #222830;
+  --ink: #e4e7eb;
+  --ink-2: #b2b9c3;
+  --ink-3: #8b939e;
+  --line: #2a3038;
+  --line-strong: #3b434d;
+  --hover: rgba(255, 255, 255, 0.06);
+  --press: rgba(255, 255, 255, 0.1);
+
+  --accent: #4d8dff;
+  --accent-hover: #6a9fff;
+  --accent-ink: #0b1220;
+  --accent-soft: rgba(77, 141, 255, 0.16);
+  --focus: #6a9fff;
+
+  --add: #4fc06a;
+  --add-bg: rgba(63, 185, 80, 0.13);
+  --add-bg-strong: rgba(63, 185, 80, 0.26);
+  --del: #ff6b6b;
+  --del-bg: rgba(248, 81, 73, 0.13);
+  --del-bg-strong: rgba(248, 81, 73, 0.26);
+  --chg: #e3a63a;
+  --chg-bg: rgba(210, 153, 34, 0.15);
+  --chg-bg-strong: rgba(210, 153, 34, 0.3);
+  --chg-mark: rgba(227, 166, 58, 0.4);
+  --typ: #b48cff;
+  --typ-bg: rgba(163, 113, 247, 0.14);
+  --typ-bg-strong: rgba(163, 113, 247, 0.28);
+  --mov: #6f9dff;
+  --filler: rgba(255, 255, 255, 0.04);
+
+  --ruler-bg: #1c2128;
+  --thumb: rgba(255, 255, 255, 0.12);
+  --thumb-hover: rgba(255, 255, 255, 0.18);
+  --thumb-active: rgba(77, 141, 255, 0.3);
+  --thumb-edge: rgba(255, 255, 255, 0.3);
+
+  --syn-key: #8ab4ff;
+  --syn-string: #6fd3c4;
+  --syn-number: #f2a865;
+  --syn-literal: #c4a3ff;
+  --syn-punct: #8b939e;
+
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+/* ---------------------------------------------------------------- base -- */
+
 * {
   box-sizing: border-box;
 }
 
-html, body {
+html,
+body {
   margin: 0;
   height: 100%;
-  font-family: 'Segoe UI', system-ui, sans-serif;
-  font-size: 13px;
-  color: #1b1f24;
-  background: #f6f8fa;
 }
 
 body {
   display: flex;
   flex-direction: column;
+  font: 13px/1.4 var(--font-ui);
+  color: var(--ink);
+  background: var(--bg);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
 }
+
+.spacer {
+  flex: 1 1 auto;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+kbd {
+  font: 600 10.5px/1 var(--font-ui);
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.18);
+  letter-spacing: 0.02em;
+}
+
+/* ------------------------------------------------------------- buttons -- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+}
+.btn:hover {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+.btn:active {
+  background: var(--surface-3);
+}
+.btn:disabled {
+  cursor: default;
+  color: var(--ink-3);
+  opacity: 0.55;
+  background: var(--surface);
+  border-color: var(--line);
+}
+.btn-icon {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+}
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.btn-primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.btn-primary:active {
+  background: var(--accent);
+}
+.btn-primary[aria-busy='true'] {
+  cursor: progress;
+  opacity: 0.8;
+}
+.btn-primary[aria-busy='true'] .icon {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+:root[data-theme='dark'] .btn-primary kbd {
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-2);
+}
+.btn-ghost:hover {
+  background: var(--hover);
+  border-color: transparent;
+  color: var(--ink);
+}
+.btn-ghost:active {
+  background: var(--press);
+}
+.btn-sm {
+  height: 26px;
+  padding: 0 8px;
+  gap: 5px;
+  font-size: 12.5px;
+}
+.btn-sm.btn-icon {
+  width: 26px;
+  padding: 0;
+}
+
+.link-btn {
+  font: inherit;
+  color: var(--accent);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  pointer-events: auto;
+}
+
+/* ------------------------------------------------------------- toolbar -- */
 
 #toolbar {
+  flex: none;
   display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
-  padding: 8px 12px;
-  background: #ffffff;
-  border-bottom: 1px solid #d0d7de;
+  gap: 12px;
+  height: 48px;
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
 }
 
-.jd-toolbar-group {
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13.5px;
+  color: var(--ink);
+  padding-right: 4px;
+  white-space: nowrap;
+}
+.brand-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  font: 700 12px/1 var(--font-code);
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.group {
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
-.jd-toggle-group {
-  gap: 12px;
-  font-size: 12.5px;
-  color: #3a4249;
-}
-
-.jd-toggle-group label {
+.nav {
   display: flex;
   align-items: center;
-  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  height: 30px;
+}
+.nav .btn {
+  height: 28px;
+  border: none;
+  background: transparent;
+  border-radius: 5px;
+}
+.nav .btn:hover {
+  background: var(--hover);
+}
+.nav .btn:disabled {
+  background: transparent;
+}
+
+.counter {
+  min-width: 132px;
+  padding: 0 6px;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.counter[data-state='clean'] {
+  color: var(--add);
+}
+.counter[data-state='stale'] {
+  color: var(--chg);
+}
+.counter[data-state='error'] {
+  color: var(--del);
+}
+
+.count-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+  color: var(--ink-2);
+  background: var(--surface-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Switches: real checkboxes, restyled. */
+.toggles {
+  gap: 14px;
+}
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-2);
   cursor: pointer;
   white-space: nowrap;
+  user-select: none;
+}
+.switch:hover {
+  color: var(--ink);
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+}
+.switch-track {
+  position: relative;
+  width: 26px;
+  height: 16px;
+  border-radius: 8px;
+  background: var(--line-strong);
+  transition: background-color 0.15s;
+  flex: none;
+}
+.switch-track::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s;
+}
+.switch input:checked + .switch-track {
+  background: var(--accent);
+}
+.switch input:checked + .switch-track::after {
+  transform: translateX(10px);
+}
+.switch input:focus-visible + .switch-track {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
-button {
-  font: inherit;
-  padding: 5px 11px;
-  border: 1px solid #d0d7de;
-  border-radius: 6px;
-  background: #f6f8fa;
-  color: #1b1f24;
-  cursor: pointer;
-}
-button:hover {
-  background: #eef1f4;
-}
-button:active {
-  background: #e3e7ea;
-}
-button.jd-primary {
-  background: #1f6feb;
-  border-color: #1f6feb;
-  color: #ffffff;
-  font-weight: 600;
-}
-button.jd-primary:hover {
-  background: #1a5fd0;
-}
-button:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-button:disabled:hover {
-  background: #f6f8fa;
-}
-
-.jd-counter {
-  min-width: 170px;
-  font-weight: 600;
-  color: #57606a;
-}
-body.jd-stale .jd-counter {
-  color: #9a6700;
-}
+/* --------------------------------------------------------------- panes -- */
 
 #panes {
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   display: flex;
+  gap: 0;
 }
 
-.jd-pane {
+.pane {
   flex: 1 1 50%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
+  background: var(--surface);
+}
+
+.pane-head,
+.ruler-head {
+  flex: none;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.pane-head {
+  gap: 8px;
+  padding: 0 6px 0 12px;
   min-width: 0;
-  border-right: 1px solid #d0d7de;
 }
-.jd-pane:last-child {
-  border-right: none;
+.side-tag {
+  flex: none;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--ink-3);
 }
-
-/* The central overview column: fixed, generous width (not the old 10px
-   sliver squeezed against one editor's edge) so it reads as its own visible
-   scroll control, not an easy-to-miss accent line. */
-.jd-pane.jd-center-pane {
-  flex: 0 0 30px;
-}
-
-.jd-pane-label {
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: #57606a;
-  background: #eef1f4;
-  border-bottom: 1px solid #d0d7de;
-}
-.jd-center-pane .jd-pane-label {
-  padding: 4px 0;
-  text-align: center;
+.file-name {
+  min-width: 0;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+.file-name.is-untitled {
+  font-weight: 400;
+  color: var(--ink-3);
+}
+.file-meta {
+  flex: none;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pane-error {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  height: 24px;
+  padding: 0 8px;
+  font: 12px var(--font-ui);
+  color: var(--del);
+  background: var(--del-bg);
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pane-error[hidden] {
+  display: none;
+}
+.pane-error:hover {
+  border-color: var(--del);
+}
+.pane-error .icon {
+  width: 14px;
+  height: 14px;
 }
 
-.jd-pane-body {
+.pane-body {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
   min-height: 0;
   display: flex;
 }
-.jd-pane-body.jd-dragover {
-  outline: 2px dashed #1f6feb;
-  outline-offset: -2px;
+.pane-body.is-dragover::after {
+  content: 'Drop to open';
+  position: absolute;
+  inset: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 2px dashed var(--accent);
+  border-radius: 8px;
+  pointer-events: none;
+  z-index: 5;
 }
 
-.jd-editor {
-  flex: 1;
+.editor {
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
 }
-.jd-editor .cm-editor {
+.editor .cm-editor {
   height: 100%;
 }
-.jd-editor .cm-scroller {
-  overflow: auto;
-  /* Scrolling itself stays fully functional (wheel, keyboard, programmatic)
-     -- only the visual scrollbar chrome is hidden, since the central
-     overview column is the intended way to see/control scroll position. */
-  scrollbar-width: none; /* Firefox */
+/* The vertical scrollbar is replaced by the central overview ruler; the
+   horizontal one stays (long values need it). In Chromium, ::-webkit-scrollbar
+   width controls the vertical bar and height the horizontal bar. */
+.editor .cm-scroller::-webkit-scrollbar {
+  width: 0;
+  height: 10px;
 }
-.jd-editor .cm-scroller::-webkit-scrollbar {
-  display: none; /* Chromium/Edge */
+.editor .cm-scroller::-webkit-scrollbar-thumb {
+  background: var(--thumb);
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+.editor .cm-scroller::-webkit-scrollbar-thumb:hover {
+  background-color: var(--thumb-hover);
+}
+.editor .cm-scroller::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
-.jd-strip {
+.empty-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  text-align: center;
+  color: var(--ink-3);
+  padding: 24px;
+}
+.empty-hint[hidden] {
+  display: none;
+}
+.empty-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.empty-sub {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+/* ----------------------------------------------------------- the ruler -- */
+
+.ruler-col {
+  flex: 0 0 28px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  background: var(--ruler-bg);
+}
+.ruler-head {
+  justify-content: center;
+}
+.ruler {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  touch-action: none;
+  cursor: default;
+}
+.ruler canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* Without an explicit CSS size an absolutely positioned canvas renders at
+     its bitmap size (CSS px x devicePixelRatio), so at 125%/150% Windows
+     scaling everything drawn on it landed far below the pointer. */
   width: 100%;
-  background: linear-gradient(180deg, #f0f2f5, #e9edf1);
-  box-shadow: inset 1px 0 2px rgba(27, 31, 36, 0.05), inset -1px 0 2px rgba(27, 31, 36, 0.05);
-  overflow: visible;
-  cursor: grab;
-  transition: background 0.15s ease;
+  height: 100%;
+  display: block;
 }
-.jd-strip:hover {
-  background: linear-gradient(180deg, #eaf1fc, #e3ecfa);
-}
-.jd-strip:active {
-  cursor: grabbing;
-}
-/* Viewport rectangle, diff ticks, active marker, and arrows are all drawn on
-   a canvas injected into this container by overview-strip.js -- see there. */
-
-.jd-strip-tooltip {
+.ruler-tip {
   position: absolute;
   right: calc(100% + 8px);
   transform: translateY(-50%);
-  background: #1b1f24;
-  color: #ffffff;
-  font-size: 11px;
+  padding: 3px 8px;
+  font-size: 11.5px;
   font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 4px;
   white-space: nowrap;
+  color: var(--surface);
+  background: var(--ink);
+  border-radius: 4px;
   pointer-events: none;
-  box-shadow: 0 2px 6px rgba(27, 31, 36, 0.25);
   z-index: 10;
+  box-shadow: var(--shadow-pop);
 }
-.jd-strip-tooltip::after {
+.ruler-tip[hidden] {
+  display: none;
+}
+.ruler-tip::after {
   content: '';
   position: absolute;
   left: 100%;
   top: 50%;
   transform: translateY(-50%);
   border: 4px solid transparent;
-  border-left-color: #1b1f24;
+  border-left-color: var(--ink);
 }
 
-.jd-settings-panel {
-  position: fixed;
-  /* top is set inline in JS, right below the toolbar's actual (possibly
-     wrapped, multi-line) rendered height -- see main.js */
-  right: 16px;
-  width: 340px;
-  max-height: 70vh;
-  overflow: auto;
-  background: #ffffff;
-  border: 1px solid #d0d7de;
-  border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(27, 31, 36, 0.18);
-  z-index: 20;
-  padding: 10px 12px;
-}
+/* ----------------------------------------------------------- statusbar -- */
 
-.jd-settings-header {
+#statusbar {
+  flex: none;
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
+  align-items: center;
+  gap: 14px;
+  height: 28px;
+  padding: 0 12px;
   font-size: 12px;
-  color: #57606a;
-  margin-bottom: 10px;
+  color: var(--ink-3);
+  background: var(--surface-2);
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+.stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+.stat::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.stat[data-kind='modified']::before {
+  background: var(--chg);
+}
+.stat[data-kind='added']::before {
+  background: var(--add);
+}
+.stat[data-kind='removed']::before {
+  background: var(--del);
+}
+.stat[data-kind='type-changed']::before {
+  background: var(--typ);
+}
+.stat[data-kind='moved']::before {
+  background: var(--mov);
+}
+.stat-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--add);
+  font-weight: 600;
+}
+.stat-ok .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.path {
+  min-width: 0;
+  max-width: 50%;
+  height: 22px;
+  padding: 0 8px;
+  font: 12px var(--font-code);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: copy;
+}
+.path[hidden] {
+  display: none;
+}
+.path:hover {
+  border-color: var(--line-strong);
+}
+.status-mode {
+  white-space: nowrap;
+  display: flex;
+  gap: 12px;
+}
+
+/* ------------------------------------------------------------- popover -- */
+
+.popover {
+  inset: auto;
+  margin: 0;
+  width: 340px;
+  max-height: min(70vh, 520px);
+  overflow: auto;
+  padding: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow-pop);
+}
+.popover-head h2 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.popover-head p {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--ink-3);
 }
 
 .jd-chip-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
-
+.jd-chip-empty {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
 .jd-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 6px 3px 10px;
-  border-radius: 999px;
-  background: #ddf4ff;
-  border: 1px solid #a5d6ff;
-  font-size: 12px;
+  gap: 2px;
+  height: 26px;
+  padding: 0 2px 0 9px;
+  border-radius: 13px;
+  font: 12.5px var(--font-code);
+  color: var(--ink);
+  background: var(--surface-3);
+  border: 1px solid var(--line);
 }
-
 .jd-chip-remove {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
   border: none;
+  border-radius: 50%;
   background: transparent;
-  padding: 0 4px;
-  font-size: 14px;
-  line-height: 1;
-  color: #57606a;
+  color: var(--ink-3);
   cursor: pointer;
 }
 .jd-chip-remove:hover {
-  color: #cf222e;
+  color: var(--del);
+  background: var(--del-bg);
 }
-
+.jd-chip-remove .icon {
+  width: 12px;
+  height: 12px;
+}
 .jd-chip-form {
   display: flex;
   gap: 6px;
 }
 .jd-chip-form input {
   flex: 1;
-  font: inherit;
-  padding: 5px 8px;
-  border: 1px solid #d0d7de;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  font: 13px var(--font-code);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+.jd-chip-form input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+  border-color: transparent;
+}
+
+/* --------------------------------------------------------------- toast -- */
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 40px;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--surface);
+  background: var(--ink);
   border-radius: 6px;
+  box-shadow: var(--shadow-pop);
+  z-index: 50;
+  pointer-events: none;
+}
+.toast[hidden] {
+  display: none;
+}
+
+/* ---------------------------------------------------------- responsive -- */
+
+@media (max-width: 1280px) {
+  .brand {
+    display: none;
+  }
+}
+@media (max-width: 1150px) {
+  #btn-compare kbd,
+  #btn-settings > span:not(.count-badge),
+  #btn-copy-right span,
+  #btn-copy-left span {
+    display: none;
+  }
+  #btn-copy-right,
+  #btn-copy-left {
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+  }
+  .toggles {
+    gap: 10px;
+  }
+}
+@media (max-width: 900px) {
+  .toggles {
+    display: none;
+  }
+  .file-meta,
+  .pane-head .btn-sm > span {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }

@@ -92,15 +92,21 @@ function concatBlocks(blocks) {
   const moved = [];
   const records = [];
   let offset = 0;
+  // Plain loops rather than push(...spread): spreading a block with tens of
+  // thousands of rows overflows the call stack (RangeError) on big exports.
   for (const b of blocks) {
-    left.push(...b.left);
-    right.push(...b.right);
-    kinds.push(...b.kinds);
-    moved.push(...b.moved);
+    appendAll(left, b.left);
+    appendAll(right, b.right);
+    appendAll(kinds, b.kinds);
+    appendAll(moved, b.moved);
     for (const r of b.records) records.push({ ...r, row: r.row + offset, endRow: r.endRow + offset });
     offset += b.left.length;
   }
   return { left, right, kinds, moved, records };
+}
+
+function appendAll(target, source) {
+  for (let i = 0; i < source.length; i++) target.push(source[i]);
 }
 
 function markMoved(block) {
@@ -289,19 +295,26 @@ function renderArrayItems(items, leftItems, rightItems, leftPath, rightPath, ign
 
   const { needsLeft, needsRight } = computeCommaFlags(items);
   const blocks = [singleRow('[', '[', null)];
+  // Where a one-sided element should be inserted on the OTHER side if it is
+  // merged across: right after the element that precedes it in the display
+  // order. (Appending instead is harmless when array order is ignored, but
+  // in order-sensitive mode it would create a new difference every merge.)
+  let lastLi = -1;
+  let lastRi = -1;
   items.forEach((item, idx) => {
     const childLeftPath = item.type !== 'rightOnly' ? [...leftPath, { i: item.li }] : null;
     const childRightPath = item.type !== 'leftOnly' ? [...rightPath, { i: item.ri }] : null;
     let block;
     if (item.type === 'pair') {
       block = alignValue(leftItems[item.li], rightItems[item.ri], childLeftPath, childRightPath, ignoreSet, orderSensitive, depth + 1);
-      if (!orderSensitive && item.exact && item.li !== item.ri) block = markMoved(block);
+      if (item.moved) block = markMoved(block);
     } else if (item.type === 'leftOnly') {
       block = renderSoloAsBlock(leftItems[item.li], 'left', depth + 1, 'removed', {
         leftPath: childLeftPath,
         rightPath: childRightPath,
         parentLeftPath: leftPath,
         parentRightPath: rightPath,
+        insertAt: lastRi + 1,
       });
     } else {
       block = renderSoloAsBlock(rightItems[item.ri], 'right', depth + 1, 'added', {
@@ -309,8 +322,11 @@ function renderArrayItems(items, leftItems, rightItems, leftPath, rightPath, ign
         rightPath: childRightPath,
         parentLeftPath: leftPath,
         parentRightPath: rightPath,
+        insertAt: lastLi + 1,
       });
     }
+    if (item.type !== 'rightOnly') lastLi = item.li;
+    if (item.type !== 'leftOnly') lastRi = item.ri;
     block = indentArrayEntry(block, depth + 1, item.type);
     if (needsLeft[idx] && item.type !== 'rightOnly') block.left[block.left.length - 1] += ',';
     if (needsRight[idx] && item.type !== 'leftOnly') block.right[block.right.length - 1] += ',';
@@ -394,8 +410,50 @@ function alignArrayUnordered(left, right, leftPath, rightPath, ignoreSet, orderS
     else if (removedSet.has(li)) items.push({ type: 'leftOnly', li });
   });
   for (const ri of remRight) items.push({ type: 'rightOnly', ri });
+  flagMovedPairs(items);
 
   return renderArrayItems(items, leftItems, rightItems, leftPath, rightPath, ignoreSet, orderSensitive, depth);
+}
+
+// An element only counts as "moved" when its order RELATIVE to the other
+// matched elements changed -- not merely because its index shifted. (Insert
+// one element at the top of an array and every later element's index shifts
+// by one; flagging all of them as moved buries the one real change.) The
+// longest increasing subsequence of right-side indices, walked in left order,
+// is the largest set of pairs that kept their relative order; every exact
+// pair outside it is what actually moved.
+function flagMovedPairs(items) {
+  const pairs = items.filter((it) => it.type === 'pair');
+  if (pairs.length < 2) return;
+  const keep = longestIncreasingSubsequence(pairs.map((p) => p.ri));
+  pairs.forEach((p, idx) => {
+    p.moved = p.exact && !keep.has(idx);
+  });
+}
+
+// Patience-sorting LIS, O(n log n). Returns the set of positions in `seq`
+// that belong to one longest strictly increasing subsequence.
+export function longestIncreasingSubsequence(seq) {
+  const tailIdx = [];
+  const prev = new Array(seq.length).fill(-1);
+  for (let i = 0; i < seq.length; i++) {
+    let lo = 0;
+    let hi = tailIdx.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (seq[tailIdx[mid]] < seq[i]) lo = mid + 1;
+      else hi = mid;
+    }
+    if (lo > 0) prev[i] = tailIdx[lo - 1];
+    tailIdx[lo] = i;
+  }
+  const keep = new Set();
+  let k = tailIdx.length ? tailIdx[tailIdx.length - 1] : -1;
+  while (k >= 0) {
+    keep.add(k);
+    k = prev[k];
+  }
+  return keep;
 }
 
 // --- identity-field join --------------------------------------------------
@@ -454,6 +512,15 @@ function tryIdentityJoin(leftItems, rightItems, leftIdxs, rightIdxs) {
         remLeft.push(li);
       }
     }
+    // A conventional id key (id, key, name, ...) present and unique on every
+    // leftover is authoritative: elements with different ids are different
+    // entities, even if nothing pairs. A key merely discovered on the first
+    // object (say "a") only counts if it pairs every element on the smaller
+    // side; otherwise it is just a field whose value changed, and the
+    // similarity fallback should decide.
+    const conventional = DEFAULT_ID_KEYS.includes(key);
+    const needed = conventional ? 0 : Math.min(leftIdxs.length, rightIdxs.length);
+    if (pairs.length < needed) continue;
     const remRight = rightIdxs.filter((ri) => !usedRight.has(ri));
     return { pairs, remLeft, remRight };
   }
@@ -535,12 +602,23 @@ function greedySimilarityMatch(leftItems, rightItems, leftIdxs, rightIdxs, ignor
   return { pairs, remLeft, remRight };
 }
 
+// Leaf maps are cached per node: greedy matching scores every left/right
+// pair, so rebuilding them per pair made the fallback O(L * R * subtreeSize).
+const leafCache = new WeakMap();
+
+function leavesOf(node, ignoreSet) {
+  const cached = leafCache.get(node);
+  if (cached && cached.ignoreSet === ignoreSet) return cached.leaves;
+  const leaves = new Map();
+  collectLeaves(node, '', ignoreSet, leaves);
+  leafCache.set(node, { ignoreSet, leaves });
+  return leaves;
+}
+
 function similarityScore(a, b, ignoreSet) {
   if (a.type !== b.type) return 0;
-  const leavesA = new Map();
-  collectLeaves(a, [], ignoreSet, leavesA);
-  const leavesB = new Map();
-  collectLeaves(b, [], ignoreSet, leavesB);
+  const leavesA = leavesOf(a, ignoreSet);
+  const leavesB = leavesOf(b, ignoreSet);
   if (leavesA.size === 0 && leavesB.size === 0) return 1;
   let common = 0;
   for (const [path, val] of leavesA) {
@@ -554,12 +632,12 @@ function collectLeaves(node, path, ignoreSet, out) {
   if (node.type === 'object') {
     for (const entry of node.entries) {
       if (ignoreSet.has(entry.key)) continue;
-      collectLeaves(entry.value, [...path, entry.key], ignoreSet, out);
+      collectLeaves(entry.value, path + '.' + JSON.stringify(entry.key), ignoreSet, out);
     }
   } else if (node.type === 'array') {
-    node.items.forEach((item, idx) => collectLeaves(item, [...path, idx], ignoreSet, out));
+    node.items.forEach((item, idx) => collectLeaves(item, path + '[' + idx + ']', ignoreSet, out));
   } else {
-    out.set(path.join('.'), node.type + ':' + (node.type === 'number' ? node.raw : String(node.value)));
+    out.set(path, node.type + ':' + (node.type === 'number' ? node.raw : String(node.value)));
   }
 }
 
@@ -568,36 +646,56 @@ function collectLeaves(node, path, ignoreSet, out) {
 // ---------------------------------------------------------------------------
 
 function alignArrayOrdered(left, right, leftPath, rightPath, ignoreSet, orderSensitive, depth) {
-  const leftItems = left.items;
-  const rightItems = right.items;
-  const n = leftItems.length;
-  const m = rightItems.length;
-
-  let items;
-  if (n * m > LCS_CELL_CAP) {
-    // Large arrays: stay cheap with a simple positional compare instead of
-    // the O(n*m) LCS table below.
-    items = [];
-    const len = Math.min(n, m);
-    for (let idx = 0; idx < len; idx++) items.push({ type: 'pair', li: idx, ri: idx, exact: false });
-    for (let idx = len; idx < n; idx++) items.push({ type: 'leftOnly', li: idx });
-    for (let idx = len; idx < m; idx++) items.push({ type: 'rightOnly', ri: idx });
-  } else {
-    items = lcsItems(leftItems, rightItems, ignoreSet);
-  }
-  return renderArrayItems(items, leftItems, rightItems, leftPath, rightPath, ignoreSet, orderSensitive, depth);
+  const items = orderedItems(left.items, right.items, ignoreSet);
+  return renderArrayItems(items, left.items, right.items, leftPath, rightPath, ignoreSet, orderSensitive, depth);
 }
 
-function lcsItems(leftItems, rightItems, ignoreSet) {
+function orderedItems(leftItems, rightItems, ignoreSet) {
   const n = leftItems.length;
   const m = rightItems.length;
   const hashesL = leftItems.map((it) => hashNode(it, ignoreSet));
   const hashesR = rightItems.map((it) => hashNode(it, ignoreSet));
+  const same = (a, b) => hashesL[a] === hashesR[b] && deepEqualNodes(leftItems[a], rightItems[b], ignoreSet);
 
+  // Common prefix and suffix cost O(n) and usually shrink the expensive
+  // middle section to the handful of elements that actually changed.
+  let start = 0;
+  while (start < n && start < m && same(start, start)) start++;
+  let endL = n;
+  let endR = m;
+  while (endL > start && endR > start && same(endL - 1, endR - 1)) {
+    endL--;
+    endR--;
+  }
+
+  const head = [];
+  for (let k = 0; k < start; k++) head.push({ type: 'pair', li: k, ri: k, exact: true });
+  const tail = [];
+  for (let a = endL, b = endR; a < n; a++, b++) tail.push({ type: 'pair', li: a, ri: b, exact: true });
+
+  const midN = endL - start;
+  const midM = endR - start;
+  let middle;
+  if (midN * midM > LCS_CELL_CAP) {
+    // Too big for an O(n*m) table: compare the changed middle positionally.
+    middle = [];
+    const len = Math.min(midN, midM);
+    for (let k = 0; k < len; k++) middle.push({ type: 'pair', li: start + k, ri: start + k, exact: false });
+    for (let k = len; k < midN; k++) middle.push({ type: 'leftOnly', li: start + k });
+    for (let k = len; k < midM; k++) middle.push({ type: 'rightOnly', ri: start + k });
+  } else {
+    middle = pairReplacedRuns(lcsItems(start, endL, endR, same));
+  }
+  return head.concat(middle, tail);
+}
+
+function lcsItems(start, endL, endR, same) {
+  const n = endL - start;
+  const m = endR - start;
   const dp = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
   for (let a = n - 1; a >= 0; a--) {
     for (let b = m - 1; b >= 0; b--) {
-      dp[a][b] = hashesL[a] === hashesR[b] ? dp[a + 1][b + 1] + 1 : Math.max(dp[a + 1][b], dp[a][b + 1]);
+      dp[a][b] = same(start + a, start + b) ? dp[a + 1][b + 1] + 1 : Math.max(dp[a + 1][b], dp[a][b + 1]);
     }
   }
 
@@ -605,25 +703,46 @@ function lcsItems(leftItems, rightItems, ignoreSet) {
   let a = 0;
   let b = 0;
   while (a < n && b < m) {
-    if (hashesL[a] === hashesR[b] && deepEqualNodes(leftItems[a], rightItems[b], ignoreSet)) {
-      items.push({ type: 'pair', li: a, ri: b, exact: true });
+    if (same(start + a, start + b)) {
+      items.push({ type: 'pair', li: start + a, ri: start + b, exact: true });
       a++;
       b++;
     } else if (dp[a + 1][b] >= dp[a][b + 1]) {
-      items.push({ type: 'leftOnly', li: a });
+      items.push({ type: 'leftOnly', li: start + a });
       a++;
     } else {
-      items.push({ type: 'rightOnly', ri: b });
+      items.push({ type: 'rightOnly', ri: start + b });
       b++;
     }
   }
-  while (a < n) {
-    items.push({ type: 'leftOnly', li: a });
-    a++;
-  }
-  while (b < m) {
-    items.push({ type: 'rightOnly', ri: b });
-    b++;
-  }
+  for (; a < n; a++) items.push({ type: 'leftOnly', li: start + a });
+  for (; b < m; b++) items.push({ type: 'rightOnly', ri: start + b });
   return items;
+}
+
+// LCS alone reports an element whose content changed in place as "removed"
+// plus "added". Within each run of unmatched items between two exact
+// matches, pair removed and added elements positionally so an edited element
+// reads as one modified element, the way a line diff shows a changed line.
+function pairReplacedRuns(items) {
+  const out = [];
+  let k = 0;
+  while (k < items.length) {
+    if (items[k].type === 'pair') {
+      out.push(items[k++]);
+      continue;
+    }
+    const lefts = [];
+    const rights = [];
+    while (k < items.length && items[k].type !== 'pair') {
+      if (items[k].type === 'leftOnly') lefts.push(items[k].li);
+      else rights.push(items[k].ri);
+      k++;
+    }
+    const len = Math.min(lefts.length, rights.length);
+    for (let p = 0; p < len; p++) out.push({ type: 'pair', li: lefts[p], ri: rights[p], exact: false });
+    for (let p = len; p < lefts.length; p++) out.push({ type: 'leftOnly', li: lefts[p] });
+    for (let p = len; p < rights.length; p++) out.push({ type: 'rightOnly', ri: rights[p] });
+  }
+  return out;
 }

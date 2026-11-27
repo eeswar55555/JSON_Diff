@@ -2,68 +2,142 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="color-scheme" content="light dark" />
 <title>JSON Diff</title>
+<link rel="icon" type="image/png" href="favicon.png" />
 <link rel="stylesheet" href="styles.css" />
+<script>
+  // Set the theme before first paint so a dark-mode window doesn't flash white.
+  (function () {
+    var t = 'system';
+    try { t = (JSON.parse(localStorage.getItem('json-diff.settings.v1')) || {}).theme || 'system'; } catch (e) {}
+    if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
 </head>
 <body>
-  <div id="toolbar">
-    <div class="jd-toolbar-group">
-      <button id="btn-open-left" title="Open a JSON file into the left pane">Open Left</button>
-      <button id="btn-open-right" title="Open a JSON file into the right pane">Open Right</button>
-    </div>
-    <div class="jd-toolbar-group">
-      <button id="btn-compare" class="jd-primary" title="Recompute the diff">Compare</button>
-      <span id="counter" class="jd-counter"></span>
-    </div>
-    <div class="jd-toolbar-group">
-      <button id="btn-prev" title="Previous difference (Alt+Up, Alt+Scroll Up)">&uarr; Prev</button>
-      <button id="btn-next" title="Next difference (Alt+Down, Alt+Scroll Down)">Next &darr;</button>
-    </div>
-    <div class="jd-toolbar-group">
-      <button id="btn-copy-right" title="Merge the active diff from left into right (Alt+&rarr;)">Copy to Right &rarr;</button>
-      <button id="btn-copy-left" title="Merge the active diff from right into left (Alt+&larr;)">&larr; Copy to Left</button>
-    </div>
-    <div class="jd-toolbar-group jd-toggle-group">
-      <label><input type="checkbox" id="chk-ignore-order" /> Ignore array order</label>
-      <label><input type="checkbox" id="chk-sync-scroll" /> Sync scroll</label>
-      <label><input type="checkbox" id="chk-show-moved" /> Show moved</label>
-    </div>
-    <div class="jd-toolbar-group">
-      <button id="btn-settings" title="Fields to ignore everywhere in the JSON">Ignored Fields&hellip;</button>
-    </div>
-  </div>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-compare" viewBox="0 0 16 16"><path d="M13.5 8a5.5 5.5 0 0 1-9.6 3.7M2.5 8a5.5 5.5 0 0 1 9.6-3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12.6 1.6v3.1H9.5M3.4 14.4v-3.1h3.1" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-up" viewBox="0 0 16 16"><path d="M3.5 10 8 5.5l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-down" viewBox="0 0 16 16"><path d="M3.5 6 8 10.5 12.5 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-to-right" viewBox="0 0 16 16"><path d="M2.5 8h10M9 4.5 12.5 8 9 11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 3v10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+      <symbol id="i-to-left" viewBox="0 0 16 16"><path d="M13.5 8h-10M7 4.5 3.5 8 7 11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 3v10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+      <symbol id="i-swap" viewBox="0 0 16 16"><path d="M2.5 5.5h10M10 3l2.5 2.5L10 8M13.5 10.5h-10M6 8l-2.5 2.5L6 13" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-open" viewBox="0 0 16 16"><path d="M1.75 4.25v8a1 1 0 0 0 1 1h10.5a1 1 0 0 0 1-1V6.25a1 1 0 0 0-1-1H8L6.5 3.25H2.75a1 1 0 0 0-1 1Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+      <symbol id="i-format" viewBox="0 0 16 16"><path d="M5.5 2.5c-1.5 0-2 .7-2 2v1.6c0 .9-.5 1.4-1.4 1.9.9.5 1.4 1 1.4 1.9v1.6c0 1.3.5 2 2 2M10.5 2.5c1.5 0 2 .7 2 2v1.6c0 .9.5 1.4 1.4 1.9-.9.5-1.4 1-1.4 1.9v1.6c0 1.3-.5 2-2 2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+      <symbol id="i-clear" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+      <symbol id="i-filter" viewBox="0 0 16 16"><path d="M2 3.5h12M4.5 8h7M7 12.5h2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.5 9.8A5.6 5.6 0 0 1 6.2 2.5a5.6 5.6 0 1 0 7.3 7.3Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+      <symbol id="i-auto" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.75" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 2.25v11.5a5.75 5.75 0 0 0 0-11.5Z" fill="currentColor"/></symbol>
+      <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 16 16"><path d="M8 1.75 14.5 13.5h-13Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.25v3.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.5" r=".85" fill="currentColor"/></symbol>
+    </defs>
+  </svg>
 
-  <div id="panes">
-    <div class="jd-pane">
-      <div class="jd-pane-label">Left</div>
-      <div class="jd-pane-body">
-        <div id="editor-left" class="jd-editor"></div>
-      </div>
-    </div>
-    <div class="jd-pane jd-center-pane">
-      <div class="jd-pane-label" title="Overview — click or drag to scroll, double-click a marker to focus that diff">&#8942;</div>
-      <div class="jd-pane-body">
-        <div id="strip-center" class="jd-strip"></div>
-      </div>
-    </div>
-    <div class="jd-pane">
-      <div class="jd-pane-label">Right</div>
-      <div class="jd-pane-body">
-        <div id="editor-right" class="jd-editor"></div>
-      </div>
-    </div>
-  </div>
+  <header id="toolbar" role="toolbar" aria-label="Comparison">
+    <div class="brand" aria-hidden="true"><span class="brand-mark">{&thinsp;}</span>JSON Diff</div>
 
-  <div id="settings-panel" class="jd-settings-panel" hidden>
-    <div class="jd-settings-header">
-      <span>Ignored field names (matched anywhere in the JSON — root, nested, in any array)</span>
-      <button id="btn-settings-close" type="button">Close</button>
+    <button id="btn-compare" class="btn btn-primary" title="Compare both panes (F5 or Ctrl+Enter)">
+      <svg class="icon"><use href="#i-compare"/></svg><span class="btn-label">Compare</span><kbd>F5</kbd>
+    </button>
+
+    <div class="nav" role="group" aria-label="Differences">
+      <button id="btn-prev" class="btn btn-icon" title="Previous difference (Alt+Up)" aria-label="Previous difference"><svg class="icon"><use href="#i-up"/></svg></button>
+      <output id="counter" class="counter" aria-live="polite">No comparison yet</output>
+      <button id="btn-next" class="btn btn-icon" title="Next difference (Alt+Down)" aria-label="Next difference"><svg class="icon"><use href="#i-down"/></svg></button>
+    </div>
+
+    <div class="group" role="group" aria-label="Merge">
+      <button id="btn-copy-right" class="btn" title="Make the right side match the left for this difference (Alt+Right)"><span>Copy to right</span><svg class="icon"><use href="#i-to-right"/></svg></button>
+      <button id="btn-copy-left" class="btn" title="Make the left side match the right for this difference (Alt+Left)"><svg class="icon"><use href="#i-to-left"/></svg><span>Copy to left</span></button>
+    </div>
+
+    <div class="spacer"></div>
+
+    <div class="group toggles" role="group" aria-label="Options">
+      <label class="switch" title="Treat arrays as unordered: reordered items are not differences"><input type="checkbox" id="chk-ignore-order" /><span class="switch-track" aria-hidden="true"></span>Ignore array order</label>
+      <label class="switch" title="Scroll both panes together"><input type="checkbox" id="chk-sync-scroll" /><span class="switch-track" aria-hidden="true"></span>Sync scroll</label>
+      <label class="switch" title="Mark array items that only changed position"><input type="checkbox" id="chk-show-moved" /><span class="switch-track" aria-hidden="true"></span>Show moved</label>
+    </div>
+
+    <button id="btn-settings" class="btn" popovertarget="settings-panel" title="Field names skipped everywhere in the comparison">
+      <svg class="icon"><use href="#i-filter"/></svg><span>Ignored fields</span><span id="ignore-count" class="count-badge">0</span>
+    </button>
+    <button id="btn-theme" class="btn btn-icon" aria-label="Theme: system" title="Theme: system"><svg class="icon"><use href="#i-auto"/></svg></button>
+  </header>
+
+  <main id="panes">
+    <section class="pane" id="pane-left" aria-label="Left JSON">
+      <div class="pane-head">
+        <span class="side-tag">Left</span>
+        <span class="file-name" id="name-left">Untitled</span>
+        <span class="file-meta" id="meta-left"></span>
+        <button class="pane-error" id="error-left" hidden></button>
+        <span class="spacer"></span>
+        <button class="btn btn-ghost btn-sm" data-action="open" data-side="left" title="Open a JSON file (Ctrl+O)"><svg class="icon"><use href="#i-open"/></svg><span>Open</span></button>
+        <button class="btn btn-ghost btn-sm btn-icon" data-action="format" data-side="left" title="Pretty-print this pane" aria-label="Pretty-print left pane"><svg class="icon"><use href="#i-format"/></svg></button>
+        <button class="btn btn-ghost btn-sm btn-icon" data-action="clear" data-side="left" title="Clear this pane" aria-label="Clear left pane"><svg class="icon"><use href="#i-clear"/></svg></button>
+      </div>
+      <div class="pane-body" data-side="left">
+        <div id="editor-left" class="editor"></div>
+        <div class="empty-hint" id="empty-left">
+          <p class="empty-title">Paste JSON here, or drop a file</p>
+          <p class="empty-sub">Ctrl+V to paste &nbsp;|&nbsp; <button class="link-btn" data-action="open" data-side="left">browse for a file</button></p>
+        </div>
+      </div>
+    </section>
+
+    <div class="ruler-col">
+      <div class="ruler-head">
+        <button id="btn-swap" class="btn btn-ghost btn-sm btn-icon" title="Swap left and right" aria-label="Swap left and right"><svg class="icon"><use href="#i-swap"/></svg></button>
+      </div>
+      <div id="strip-center" class="ruler" role="scrollbar" aria-orientation="vertical" aria-controls="editor-left editor-right" aria-label="Difference overview. Drag to scroll, double-click a mark to select that difference." aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+    </div>
+
+    <section class="pane" id="pane-right" aria-label="Right JSON">
+      <div class="pane-head">
+        <span class="side-tag">Right</span>
+        <span class="file-name" id="name-right">Untitled</span>
+        <span class="file-meta" id="meta-right"></span>
+        <button class="pane-error" id="error-right" hidden></button>
+        <span class="spacer"></span>
+        <button class="btn btn-ghost btn-sm" data-action="open" data-side="right" title="Open a JSON file (Ctrl+O)"><svg class="icon"><use href="#i-open"/></svg><span>Open</span></button>
+        <button class="btn btn-ghost btn-sm btn-icon" data-action="format" data-side="right" title="Pretty-print this pane" aria-label="Pretty-print right pane"><svg class="icon"><use href="#i-format"/></svg></button>
+        <button class="btn btn-ghost btn-sm btn-icon" data-action="clear" data-side="right" title="Clear this pane" aria-label="Clear right pane"><svg class="icon"><use href="#i-clear"/></svg></button>
+      </div>
+      <div class="pane-body" data-side="right">
+        <div id="editor-right" class="editor"></div>
+        <div class="empty-hint" id="empty-right">
+          <p class="empty-title">Paste JSON here, or drop a file</p>
+          <p class="empty-sub">Ctrl+V to paste &nbsp;|&nbsp; <button class="link-btn" data-action="open" data-side="right">browse for a file</button></p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="statusbar">
+    <div id="summary" class="summary" aria-live="polite"></div>
+    <button id="active-path" class="path" title="JSON path of the selected difference. Click to copy." hidden></button>
+    <div class="spacer"></div>
+    <div id="status-mode" class="status-mode"></div>
+  </footer>
+
+  <div id="settings-panel" class="popover" popover>
+    <div class="popover-head">
+      <h2>Ignored fields</h2>
+      <p>Fields with these names are skipped everywhere: at the root, nested, and inside arrays. Names are case-sensitive.</p>
     </div>
     <div id="ignore-list-container"></div>
   </div>
 
-  <input type="file" id="file-input-left" accept="application/json,.json" hidden />
-  <input type="file" id="file-input-right" accept="application/json,.json" hidden />
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <input type="file" id="file-input-left" accept="application/json,.json,.txt" hidden />
+  <input type="file" id="file-input-right" accept="application/json,.json,.txt" hidden />
 
   <script src="bundle.js"></script>
 </body>

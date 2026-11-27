@@ -1,18 +1,22 @@
 {
   "name": "json-diff",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Structural JSON diff tool with order-independent array comparison and ignorable fields.",
   "scripts": {
+    "test": "node --test \"tests/*.test.js\"",
     "build": "esbuild app-src/main.js --bundle --format=iife --outfile=src/bundle.js --target=es2021 --sourcemap=inline",
     "build:prod": "esbuild app-src/main.js --bundle --format=iife --outfile=src/bundle.js --target=es2021 --minify",
-    "watch": "esbuild app-src/main.js --bundle --format=iife --outfile=src/bundle.js --target=es2021 --sourcemap=inline --watch"
+    "watch": "esbuild app-src/main.js --bundle --format=iife --outfile=src/bundle.js --target=es2021 --sourcemap=inline --watch",
+    "test:ui": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/state": "^6.7.2",
     "@codemirror/view": "^6.43.10",
     "codemirror": "^6.0.2",
-    "esbuild": "^0.28.2"
-  }
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.49.1"
+  },
+  "type": "module"
 }

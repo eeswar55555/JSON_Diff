@@ -1,21 +1,24 @@
 // CodeMirror 6 decorations for diff highlighting.
 //
-// Two concerns, kept in separate StateFields so neither disturbs the other:
-//  - diffLinesField: the added/removed/modified/type-changed/moved base
-//    coloring for every row.
-//  - activeLineField + activeArrowGutter: the active/focused diff's
-//    treatment. This is deliberately NOT "outline every line" (that reads as
-//    repeated horizontal stripes across a multi-line block, which fights
-//    JSON readability instead of drawing the eye to one thing). Instead each
-//    row in the active range gets a slightly stronger tint (composed with
-//    its own kind color via a compound selector, e.g.
-//    `.jd-line-modified.jd-active-tint`) and a continuous 3px accent border
-//    down the left/right edges; only the block's FIRST row gets a top
-//    border+radius and only its LAST row gets a bottom border+radius, which
-//    is what makes a multi-row block read as one rounded "selected card"
-//    rather than a stack of separately-outlined lines. A small gutter arrow
-//    at the block's first line points into the content as a low-noise "you
-//    are here" cue instead of a heavier badge.
+// Two StateFields, kept separate so neither disturbs the other:
+//  - diffLinesField: per-row colouring (added / removed / modified /
+//    type-changed / moved), plus a mark on the changed VALUE of a modified
+//    row, so `"enabled": true` -> `false` highlights `true` and `false`,
+//    not the whole line.
+//  - activeLineField + arrow gutter: the selected difference.
+//
+// Filler rows: both panes are row-aligned, so where one side has content
+// the other lacks, the other side gets blank padding rows. Those rows are
+// drawn with a neutral hatch rather than the diff colour, which makes the
+// missing content obvious ("nothing here"), as in classic diff tools.
+//
+// The selected-difference treatment uses inset box-shadows only. The old
+// version used 3px borders, which widen the line box, so the text of the
+// selected block shifted sideways and its rows grew taller than the matching
+// rows in the other pane.
+//
+// All colours are CSS custom properties from styles.css, so dark mode is a
+// token swap.
 
 import { StateField, StateEffect, RangeSet } from '@codemirror/state';
 import { Decoration, EditorView, gutter, GutterMarker } from '@codemirror/view';
@@ -23,59 +26,78 @@ import { Decoration, EditorView, gutter, GutterMarker } from '@codemirror/view';
 const setDiffLinesEffect = StateEffect.define();
 const setActiveLineEffect = StateEffect.define();
 
+const FILLER_HATCH =
+  'repeating-linear-gradient(135deg, var(--filler) 0 1px, transparent 1px 7px)';
+
 const diffTheme = EditorView.baseTheme({
-  '.jd-line-added': { backgroundColor: 'rgba(46, 160, 67, 0.20)' },
-  '.jd-line-removed': { backgroundColor: 'rgba(248, 81, 73, 0.20)' },
-  '.jd-line-modified': { backgroundColor: 'rgba(210, 153, 34, 0.20)' },
-  '.jd-line-type': { backgroundColor: 'rgba(230, 130, 20, 0.30)' },
-  '.jd-line-moved': { backgroundColor: 'rgba(56, 139, 253, 0.14)' },
-
-  // Active diff: background tint, boosted per-kind via compound selectors
-  // (higher specificity always wins over the plain kind rules above,
-  // regardless of stylesheet order) so it reads as "the same diff, more
-  // emphasized" rather than a different, disconnected color.
-  '.jd-active-tint': { backgroundColor: 'rgba(31, 111, 235, 0.10)' },
-  '.jd-line-added.jd-active-tint': { backgroundColor: 'rgba(46, 160, 67, 0.34)' },
-  '.jd-line-removed.jd-active-tint': { backgroundColor: 'rgba(248, 81, 73, 0.34)' },
-  '.jd-line-modified.jd-active-tint': { backgroundColor: 'rgba(210, 153, 34, 0.34)' },
-  '.jd-line-type.jd-active-tint': { backgroundColor: 'rgba(230, 130, 20, 0.44)' },
-
-  // Card shape: continuous side borders on every row, top/bottom borders +
-  // rounding only at the block's actual top/bottom edge. Exactly one of
-  // these four applies per active row (computed in buildActiveDecorations).
-  '.jd-active-single, .jd-active-start, .jd-active-middle, .jd-active-end': {
-    borderLeft: '3px solid #1f6feb',
-    borderRight: '3px solid #1f6feb',
-    boxShadow: '-3px 0 8px rgba(31, 111, 235, 0.25), 3px 0 8px rgba(31, 111, 235, 0.25)',
+  '.jd-line-added': { backgroundColor: 'var(--add-bg)' },
+  '.jd-line-removed': { backgroundColor: 'var(--del-bg)' },
+  '.jd-line-modified': { backgroundColor: 'var(--chg-bg)' },
+  '.jd-line-type': { backgroundColor: 'var(--typ-bg)' },
+  '.jd-line-moved': {
+    backgroundImage: 'linear-gradient(to right, var(--mov) 0 2px, transparent 2px)',
   },
-  '.jd-active-single, .jd-active-start': {
-    borderTop: '3px solid #1f6feb',
-    borderTopLeftRadius: '6px',
-    borderTopRightRadius: '6px',
-  },
-  '.jd-active-single, .jd-active-end': {
-    borderBottom: '3px solid #1f6feb',
-    borderBottomLeftRadius: '6px',
-    borderBottomRightRadius: '6px',
+  '.jd-line-filler': { backgroundImage: FILLER_HATCH, backgroundColor: 'transparent' },
+
+  '.jd-value-mark': {
+    backgroundColor: 'var(--chg-mark)',
+    borderRadius: '2px',
+    padding: '1px 0',
   },
 
-  '.jd-active-arrow-gutter': { width: '14px' },
-  '.jd-active-arrow-marker': {
-    color: '#1f6feb',
-    fontSize: '10px',
+  // Selected difference: stronger tint of its own kind, plus an accent bar.
+  '.jd-active': { boxShadow: 'inset 3px 0 0 var(--accent)' },
+  '.jd-active.jd-line-added': { backgroundColor: 'var(--add-bg-strong)' },
+  '.jd-active.jd-line-removed': { backgroundColor: 'var(--del-bg-strong)' },
+  '.jd-active.jd-line-modified': { backgroundColor: 'var(--chg-bg-strong)' },
+  '.jd-active.jd-line-type': { backgroundColor: 'var(--typ-bg-strong)' },
+  '.jd-active.jd-line-filler': { backgroundColor: 'var(--accent-soft)' },
+  '.jd-active-first': { boxShadow: 'inset 3px 0 0 var(--accent), inset 0 1px 0 var(--accent)' },
+  '.jd-active-last': { boxShadow: 'inset 3px 0 0 var(--accent), inset 0 -1px 0 var(--accent)' },
+  '.jd-active-first.jd-active-last': {
+    boxShadow: 'inset 3px 0 0 var(--accent), inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent)',
+  },
+
+  '.jd-arrow-gutter': { width: '12px' },
+  '.jd-arrow-marker': {
+    color: 'var(--accent)',
+    fontSize: '9px',
     lineHeight: 'inherit',
     textAlign: 'center',
   },
 });
 
+// Where the value starts on a printed row: after `"key": ` for an object
+// entry, after the indentation for an array item. The trailing comma is not
+// part of the value.
+const KEY_PREFIX = /^\s*"(?:[^"\\]|\\.)*":\s/;
+
+function valueRange(text) {
+  const m = KEY_PREFIX.exec(text);
+  let start = m ? m[0].length : text.length - text.trimStart().length;
+  let end = text.length;
+  if (text.endsWith(',')) end--;
+  if (end <= start) return null;
+  // Only scalar values get an inline mark; an opening brace is not a value.
+  const first = text[start];
+  if (first === '{' || first === '[') return null;
+  return [start, end];
+}
+
 function buildLineDecorations(doc, entries) {
   const ranges = [];
   for (const { line, cls } of entries) {
     if (line < 1 || line > doc.lines) continue;
-    const from = doc.line(line).from;
-    ranges.push(Decoration.line({ class: cls }).range(from));
+    const l = doc.line(line);
+    const blank = l.length === 0 || l.text.trim() === '';
+    // Blank padding rows on the side that lacks the content.
+    const lineCls = blank && cls !== 'jd-line-moved' ? 'jd-line-filler' : cls;
+    ranges.push(Decoration.line({ class: lineCls }).range(l.from));
+    if (cls === 'jd-line-modified' && !blank) {
+      const r = valueRange(l.text);
+      if (r) ranges.push(Decoration.mark({ class: 'jd-value-mark' }).range(l.from + r[0], l.from + r[1]));
+    }
   }
-  ranges.sort((a, b) => a.from - b.from);
   return Decoration.set(ranges, true);
 }
 
@@ -97,14 +119,14 @@ function diffLinesField() {
 
 function buildActiveDecorations(doc, range) {
   if (!range) return Decoration.none;
-  const startLine = Math.max(1, range.startLine);
-  const endLine = Math.min(doc.lines, range.endLine);
+  const startLine = Math.max(1, Math.min(doc.lines, range.startLine));
+  const endLine = Math.max(startLine, Math.min(doc.lines, range.endLine));
   const ranges = [];
   for (let line = startLine; line <= endLine; line++) {
-    const isStart = line === startLine;
-    const isEnd = line === endLine;
-    const shapeCls = isStart && isEnd ? 'jd-active-single' : isStart ? 'jd-active-start' : isEnd ? 'jd-active-end' : 'jd-active-middle';
-    ranges.push(Decoration.line({ class: `jd-active-tint ${shapeCls}` }).range(doc.line(line).from));
+    let cls = 'jd-active';
+    if (line === startLine) cls += ' jd-active-first';
+    if (line === endLine) cls += ' jd-active-last';
+    ranges.push(Decoration.line({ class: cls }).range(doc.line(line).from));
   }
   return Decoration.set(ranges, true);
 }
@@ -128,8 +150,8 @@ function activeLineField() {
 class ArrowMarker extends GutterMarker {
   toDOM() {
     const el = document.createElement('div');
-    el.className = 'jd-active-arrow-marker';
-    el.textContent = '▶'; // ▶, pointing into the content
+    el.className = 'jd-arrow-marker';
+    el.textContent = '▶';
     return el;
   }
 }
@@ -162,7 +184,7 @@ export function createDiffField() {
       diffLinesField(),
       activeLineField(),
       arrows,
-      gutter({ class: 'jd-active-arrow-gutter', markers: (view) => view.state.field(arrows) }),
+      gutter({ class: 'jd-arrow-gutter', markers: (view) => view.state.field(arrows) }),
       diffTheme,
     ],
   };
@@ -177,5 +199,7 @@ export function clearDiffLines(view) {
 }
 
 export function setActiveLine(view, startLine, endLine) {
-  view.dispatch({ effects: setActiveLineEffect.of(startLine == null ? null : { startLine, endLine: endLine ?? startLine }) });
+  view.dispatch({
+    effects: setActiveLineEffect.of(startLine == null ? null : { startLine, endLine: endLine ?? startLine }),
+  });
 }

@@ -10,10 +10,10 @@
 // single rule covers every diff kind uniformly -- the caller never needs to
 // branch on 'added'/'removed'/'modified'/'type-changed' itself.
 //
-// Where in the destination array to insert an addition doesn't matter: the
-// destination array is re-matched by CONTENT on the next alignment pass
-// (see diff-engine.js), so an appended element re-sorts into its correct
-// display position regardless of its raw insertion index.
+// Array additions are inserted at record.insertAt (computed by the engine:
+// just after the element that precedes it in the aligned display). With
+// array order ignored the position would not matter, but in order-sensitive
+// mode appending would leave a fresh difference behind after every merge.
 
 function resolveNode(tree, path) {
   let node = tree;
@@ -40,11 +40,16 @@ function removeFromParent(parent, seg) {
   }
 }
 
-function addToParent(parent, seg, value) {
+function addToParent(parent, seg, value, insertAt) {
   if ('k' in seg) {
     parent.entries.push({ key: seg.k, value });
-  } else {
+  } else if (insertAt == null) {
     parent.items.push(value);
+  } else {
+    // The engine records where the element sits relative to its neighbours
+    // (record.insertAt). Honouring it keeps order-sensitive comparisons
+    // converging: appending would turn one difference into another.
+    parent.items.splice(Math.max(0, Math.min(parent.items.length, insertAt)), 0, value);
   }
 }
 
@@ -70,7 +75,7 @@ export function applyMerge(leftTree, rightTree, record, direction) {
   } else {
     const clone = structuredClone(resolveNode(sourceTree, sourcePath));
     if (destPath) setInParent(destParent, destPath[destPath.length - 1], clone);
-    else addToParent(destParent, sourcePath[sourcePath.length - 1], clone);
+    else addToParent(destParent, sourcePath[sourcePath.length - 1], clone, record.insertAt);
   }
   return { leftTree, rightTree };
 }
