@@ -7,7 +7,7 @@ import { applyMerge } from './merge.js';
 import { applyDiffLines, clearDiffLines, setActiveLine } from './diff-decorations.js';
 import { createDiffNav } from './diff-nav.js';
 import { createOverviewRuler } from './overview-strip.js';
-import { loadSettings, saveSettings } from './settings-store.js';
+import { loadSettings, saveSettings, getActiveIgnoreKeys } from './settings-store.js';
 import { renderIgnoreList } from './ignore-list.js';
 import { formatPath, formatBytes } from './json-path.js';
 
@@ -154,11 +154,19 @@ function renderStatusMode() {
   const order = document.createElement('span');
   order.textContent = settings.ignoreArrayOrder ? 'Array order ignored' : 'Array order compared';
   const ign = document.createElement('span');
-  const n = settings.ignoreKeys.length;
-  ign.textContent = n === 0 ? 'No fields ignored' : `${n} field${n === 1 ? '' : 's'} ignored`;
-  ign.title = settings.ignoreKeys.join(', ');
+  const activeKeys = getActiveIgnoreKeys(settings.ignoreFields);
+  const active = activeKeys.length;
+  const total = settings.ignoreFields.length;
+  if (total === 0) {
+    ign.textContent = 'No fields ignored';
+  } else if (active === total) {
+    ign.textContent = `${active} field${active === 1 ? '' : 's'} ignored`;
+  } else {
+    ign.textContent = `${active} of ${total} field${total === 1 ? '' : 's'} ignored`;
+  }
+  ign.title = activeKeys.length ? activeKeys.join(', ') : 'No active ignored fields';
   el.append(order, ign);
-  $('ignore-count').textContent = String(n);
+  $('ignore-count').textContent = active === total ? String(active) : `${active}/${total}`;
 }
 
 function updatePaneChrome(side) {
@@ -308,7 +316,7 @@ function runAlign(leftTree, rightTree, { keepLine = null } = {}) {
   currentLeftTree = leftTree;
   currentRightTree = rightTree;
 
-  const ignoreSet = new Set(settings.ignoreKeys);
+  const ignoreSet = new Set(getActiveIgnoreKeys(settings.ignoreFields));
   const { leftText, rightText, rowKinds, rowMoved, records } = alignTrees(leftTree, rightTree, {
     ignoreSet,
     orderSensitive: !settings.ignoreArrayOrder,
@@ -498,9 +506,9 @@ const ignoreListContainer = $('ignore-list-container');
 function renderIgnorePanel(opts) {
   renderIgnoreList(
     ignoreListContainer,
-    settings.ignoreKeys,
-    (nextKeys, nextOpts) => {
-      settings.ignoreKeys = nextKeys;
+    settings.ignoreFields,
+    (nextFields, nextOpts) => {
+      settings.ignoreFields = nextFields;
       saveSettings(settings);
       renderIgnorePanel(nextOpts);
       rerunIfLive();

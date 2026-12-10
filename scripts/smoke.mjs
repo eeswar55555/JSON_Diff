@@ -132,6 +132,24 @@ try {
       const path = await page.textContent('#active-path');
       check(path.startsWith('$'), 'status bar shows the JSON path of the selected diff', path);
 
+      // 5b) Toggling an ignored field off/on updates the live diff and badge without removing it.
+      const beforeCounter = await page.textContent('#counter');
+      await page.click('#btn-settings');
+      await page.waitForTimeout(50);
+      const xToggle = page.locator('.jd-chip[data-field="x"] input[type="checkbox"]');
+      await xToggle.click({ force: true });
+      await page.waitForTimeout(150);
+      const afterOffCounter = await page.textContent('#counter');
+      const badgeOff = await page.textContent('#ignore-count');
+      check(afterOffCounter !== beforeCounter && badgeOff === '3/4', 'disabling an ignored field includes it in diff and updates badge', `${beforeCounter} -> ${afterOffCounter}, badge=${badgeOff}`);
+      await page.locator('.jd-chip[data-field="x"] input[type="checkbox"]').click({ force: true });
+      await page.waitForTimeout(150);
+      const afterOnCounter = await page.textContent('#counter');
+      const badgeOn = await page.textContent('#ignore-count');
+      check(afterOnCounter === beforeCounter && badgeOn === '4', 're-enabling an ignored field excludes it again', `${afterOnCounter}, badge=${badgeOn}`);
+      await page.click('#btn-settings');
+      await page.waitForTimeout(50);
+
       // 6) Fold sync: fold the first foldable block in the left pane.
       await page.evaluate(() => window.__jsonDiff.leftView.scrollDOM.scrollTo(0, 0));
       await page.waitForTimeout(50);
